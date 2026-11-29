@@ -18,6 +18,7 @@ header{padding:16px 16px 8px}
 .chip.cash b{color:#6ee7a0}
 .rate{padding:0 16px 8px;font-size:13px;color:#8d93ad}
 .card{display:flex;align-items:center;gap:12px;margin:10px 16px;padding:12px;background:linear-gradient(145deg,#1a1f3d,#12162e);border:1px solid #2a3060;border-radius:16px;animation:in .3s ease}
+.card.mg{border-color:#f5c542}
 @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .ic{font-size:34px;width:52px;height:52px;display:flex;align-items:center;justify-content:center;background:#0f1220;border-radius:14px}
 .inf{flex:1;min-width:0}
@@ -28,6 +29,9 @@ button.buy{background:linear-gradient(145deg,#f5c542,#d99a1e);color:#1a1300;bord
 button.buy small{font-weight:600}
 button.buy:disabled{background:#2a3060;color:#6d7396}
 button.buy:active:not(:disabled){transform:scale(.95)}
+button.mgr{margin-top:6px;background:#232a55;color:#f5c542;border:1px solid #3a4390;border-radius:10px;padding:5px 9px;font-size:12px;font-weight:700}
+button.mgr:disabled{color:#6d7396;border-color:#2a3060}
+.mdone{margin-top:6px;font-size:12px;color:#6ee7a0;font-weight:700}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0b0e1c;border-top:1px solid #222749;padding:6px 6px calc(8px + env(safe-area-inset-bottom))}
 nav button{flex:1;background:none;border:0;color:#6d7396;font-size:11px;padding:6px 0}
 nav button span{display:block;font-size:22px}
@@ -37,6 +41,8 @@ nav button.on{color:#f5c542}
 .dim{color:#8d93ad}
 button.reset{margin-top:10px;background:#3a1f2b;color:#ff8a9b;border:0;border-radius:10px;padding:10px 14px}
 #toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#f5c542;color:#1a1300;padding:8px 14px;border-radius:12px;font-weight:700;font-size:13px;display:none;z-index:9}
+.pop{position:fixed;pointer-events:none;color:#f5c542;font-weight:800;font-size:16px;text-shadow:0 2px 6px #000;animation:up .9s ease-out forwards;z-index:10}
+@keyframes up{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-60px)}}
 </style>
 </head>
 <body>
@@ -68,11 +74,14 @@ var B=[
 {id:'factory',name:'Фабрика',icon:'🏭',base:15000,inc:260}
 ];
 var KEY='bizempire_v1';
-var S={coins:20,lv:{},t:Date.now()};
-try{var r=JSON.parse(localStorage.getItem(KEY));if(r&&typeof r.coins==='number'){S=r;if(!S.lv)S.lv={}}}catch(e){}
+var S={coins:20,lv:{},mgr:{},t:Date.now()};
+try{var r=JSON.parse(localStorage.getItem(KEY));if(r&&typeof r.coins==='number'){S=r;if(!S.lv)S.lv={};if(!S.mgr)S.mgr={}}}catch(e){}
 
-function income(){var s=0;B.forEach(function(b){s+=b.inc*(S.lv[b.id]||0)});return s}
+function mult(b){return S.mgr[b.id]?2:1}
+function bInc(b){return b.inc*(S.lv[b.id]||0)*mult(b)}
+function income(){var s=0;B.forEach(function(b){s+=bInc(b)});return s}
 function cost(b){return Math.ceil(b.base*Math.pow(1.15,S.lv[b.id]||0))}
+function mcost(b){return b.base*10}
 function fmt(n){
 if(n>=1e9)return (n/1e9).toFixed(2)+'B';
 if(n>=1e6)return (n/1e6).toFixed(2)+'M';
@@ -83,6 +92,12 @@ return n.toFixed(1);
 function save(){S.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function haptic(){try{tg.HapticFeedback.impactOccurred('light')}catch(e){}}
 function toast(t){var el=document.getElementById('toast');el.textContent=t;el.style.display='block';setTimeout(function(){el.style.display='none'},3000)}
+function pop(e,text){
+var d=document.createElement('div');d.className='pop';d.textContent=text;
+d.style.left=(e.clientX||200)+'px';d.style.top=((e.clientY||300)-20)+'px';
+document.body.appendChild(d);setTimeout(function(){d.remove()},950);
+}
+function byId(id){return B.filter(function(x){return x.id===id})[0]}
 
 var off=Math.min((Date.now()-S.t)/1000,7200);
 if(off>5&&income()>0){var g=income()*off;S.coins+=g;toast('Пока вас не было: +'+fmt(g)+' 🪙')}
@@ -96,7 +111,11 @@ var h='';
 if(tab==='biz'){
 B.forEach(function(b){
 var l=S.lv[b.id]||0;
-h+='<div class="card"><div class="ic">'+b.icon+'</div><div class="inf"><b>'+b.name+'</b>'+(l?'<span class="lv">ур. '+l+'</span>':'')+'<div class="sm">Доход: '+fmt(b.inc*l)+'/сек (+'+fmt(b.inc)+')</div></div>'+
+var m='';
+if(l>0){
+m=S.mgr[b.id]?'<div class="mdone">👔 Управляющий нанят: доход ×2</div>':'<button class="mgr" data-mgr="'+b.id+'">👔 Нанять: 🪙 '+fmt(mcost(b))+' (×2)</button>';
+}
+h+='<div class="card'+(S.mgr[b.id]?' mg':'')+'"><div class="ic">'+b.icon+'</div><div class="inf"><b>'+b.name+'</b>'+(l?'<span class="lv">ур. '+l+'</span>':'')+'<div class="sm">Доход: '+fmt(bInc(b))+'/сек (+'+fmt(b.inc*mult(b))+' за уровень)</div>'+m+'</div>'+
 '<button class="buy" data-buy="'+b.id+'">'+(l?'Улучшить':'Купить')+'<br><small>🪙 '+fmt(cost(b))+'</small></button></div>';
 });
 }else if(tab==='tasks'){
@@ -106,33 +125,42 @@ h='<div class="box"><h3>🏆 Рейтинг игроков</h3><span class="dim"
 }else{
 var id=user?user.id:'—';
 h='<div class="box"><h3>👤 '+uname.replace(/</g,'&lt;')+'</h3><span class="dim">ID: '+id+'</span></div>'+
-'<div class="box"><h3>Балансы</h3>🪙 Business Coins: внутриигровая валюта, не выводится.<br>💵 Cash Rewards: отдельный баланс, пока недоступен.<br><br><span class="dim">Версия: прототип 0.1</span></div>'+
+'<div class="box"><h3>Балансы</h3>🪙 Business Coins: внутриигровая валюта, не выводится.<br>💵 Cash Rewards: отдельный баланс, пока недоступен.<br><br><span class="dim">Версия: прототип 0.2</span></div>'+
 '<div class="box"><button class="reset" id="reset">Сбросить прогресс</button></div>';
 }
 view.innerHTML=h;
 upd();
 var rs=document.getElementById('reset');
-if(rs)rs.onclick=function(){if(confirm('Сбросить весь прогресс?')){S={coins:20,lv:{},t:Date.now()};save();render()}};
+if(rs)rs.onclick=function(){if(confirm('Сбросить весь прогресс?')){S={coins:20,lv:{},mgr:{},t:Date.now()};save();render()}};
 }
 
 function upd(){
 document.getElementById('coins').textContent=fmt(S.coins);
 document.getElementById('rate').textContent='Доход: '+fmt(income())+' 🪙/сек';
 var bs=document.querySelectorAll('[data-buy]');
-for(var i=0;i<bs.length;i++){
-var b=B.filter(function(x){return x.id===bs[i].getAttribute('data-buy')})[0];
-bs[i].disabled=S.coins<cost(b);
-}
+for(var i=0;i<bs.length;i++){bs[i].disabled=S.coins<cost(byId(bs[i].getAttribute('data-buy')))}
+var ms=document.querySelectorAll('[data-mgr]');
+for(var j=0;j<ms.length;j++){ms[j].disabled=S.coins<mcost(byId(ms[j].getAttribute('data-mgr')))}
 }
 
 view.addEventListener('click',function(e){
 var t=e.target.closest('[data-buy]');
-if(!t)return;
-var b=B.filter(function(x){return x.id===t.getAttribute('data-buy')})[0];
+if(t){
+var b=byId(t.getAttribute('data-buy'));
 var c=cost(b);
 if(S.coins<c)return;
 S.coins-=c;S.lv[b.id]=(S.lv[b.id]||0)+1;
-save();haptic();render();
+save();haptic();pop(e,'+'+fmt(b.inc*mult(b))+'/сек');render();
+return;
+}
+var m=e.target.closest('[data-mgr]');
+if(m){
+var bb=byId(m.getAttribute('data-mgr'));
+var mc=mcost(bb);
+if(S.coins<mc||S.mgr[bb.id])return;
+S.coins-=mc;S.mgr[bb.id]=true;
+save();haptic();pop(e,'👔 ×2');render();
+}
 });
 
 document.getElementById('nav').addEventListener('click',function(e){
