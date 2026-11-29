@@ -332,7 +332,7 @@ var SB_KEY='sb_publishable_443o3tNXlipmb6ldwA0gmA_hCFnaWZm';
 function sbHeaders(){return {'apikey':SB_KEY,'Content-Type':'application/json'}}
 function syncMe(){
 if(!user||!user.id)return;
-try{fetch(SB_URL+'/rest/v1/rpc/upsert_player',{method:'POST',headers:sbHeaders(),body:JSON.stringify({p_id:user.id,p_name:uname,p_coins:S.coins,p_income:income(),p_ref:null})}).catch(function(){})}catch(e){}
+try{fetch(SB_URL+'/rest/v1/rpc/upsert_player',{method:'POST',headers:sbHeaders(),body:JSON.stringify({p_id:user.id,p_name:uname,p_coins:S.coins,p_income:income(),p_ref:getRef(),p_lv:(S.lv&&S.lv.kiosk)||0})}).catch(function(){})}catch(e){}
 }
 function topBox(inner){return '<div class="box"><h3>🏆 Рейтинг игроков</h3>'+inner+'</div>'}
 function loadTop(){
@@ -357,6 +357,56 @@ render=function(){_render0();if(tab==='top')loadTop()};
 setInterval(syncMe,30000);
 document.addEventListener('visibilitychange',function(){if(document.hidden)syncMe()});
 setTimeout(syncMe,3000);
+/* ===== Рефералы ===== */
+function getRef(){
+try{var sp=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param;var m=/^ref_(\d+)$/.exec(sp||'');if(m){var id=Number(m[1]);if(!user||id!==user.id)return id}}catch(e){}
+return null;
+}
+var REF_KEY='bizempire_ref';
+function refClaimed(){try{return Number(localStorage.getItem(REF_KEY))||0}catch(e){return 0}}
+function setRefClaimed(n){try{localStorage.setItem(REF_KEY,String(n))}catch(e){}}
+function refReward(){return Math.max(1000,Math.floor(income()*600))}
+function refLink(){return 'https://t.me/bizempire_game_bot/play?startapp=ref_'+user.id}
+var refCount=0;
+function refBox(){
+if(!user||!user.id)return '<div class="box"><h3>👥 Друзья</h3><span class="dim">Откройте игру в Telegram, чтобы приглашать друзей.</span></div>';
+return '<div class="box"><h3>👥 Друзья</h3><div class="dim">Друг засчитывается, когда улучшит Киоск до 5 уровня. Награда за каждого: 🪙 <span id="rrw">'+fmt(refReward())+'</span></div><div class="sm" id="refinfo">Загрузка…</div>'+
+'<button class="buy claim" data-ref="share">Пригласить друга</button> <button class="mgr" data-ref="copy">Скопировать ссылку</button>'+
+'<div><button class="buy claim" data-ref="claim" id="refclaim" style="display:none">Забрать награду</button></div></div>';
+}
+function loadRef(){
+if(!user||!user.id)return;
+fetch(SB_URL+'/rest/v1/players?select=qualified&ref_by=eq.'+user.id+'&limit=1000',{headers:sbHeaders()})
+.then(function(r){return r.json()})
+.then(function(rows){
+if(tab!=='me'||!Array.isArray(rows))return;
+var qn=rows.filter(function(x){return x.qualified}).length;refCount=qn;
+var n=refCount-refClaimed();
+var info=document.getElementById('refinfo');
+if(info)info.textContent='Засчитано друзей: '+refCount+(n>0?' (новых: '+n+')':'')+' · ждут 5 ур. Киоска: '+(rows.length-refCount);
+var b=document.getElementById('refclaim');
+if(b){b.style.display=n>0?'inline-block':'none';b.textContent='Забрать 🪙 '+fmt(n*refReward())}
+}).catch(function(){var info=document.getElementById('refinfo');if(info)info.textContent='Не удалось загрузить список друзей'});
+}
+view.addEventListener('click',function(e){
+var t=e.target.closest('[data-ref]');
+if(!t||!user)return;
+var k=t.getAttribute('data-ref');
+if(k==='share'){
+var u='https://t.me/share/url?url='+encodeURIComponent(refLink())+'&text='+encodeURIComponent('Строй бизнес-империю в BIZ EMPIRE! 🏢');
+try{tg.openTelegramLink(u)}catch(er){window.open(u,'_blank')}
+}else if(k==='copy'){
+try{navigator.clipboard.writeText(refLink()).then(function(){toast('Ссылка скопирована')},function(){toast(refLink())})}catch(er){toast(refLink())}
+}else if(k==='claim'){
+var n=refCount-refClaimed();
+if(n<=0)return;
+S.coins+=n*refReward();setRefClaimed(refCount);save();haptic();pop(e,'+🪙');
+toast('👥 Награда за друзей получена');
+render();
+}
+});
+var _render1=render;
+render=function(){_render1();if(tab==='me'){view.insertAdjacentHTML('beforeend',refBox());loadRef()}};
 </script>
 </body>
 </html>
