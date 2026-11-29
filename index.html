@@ -326,6 +326,37 @@ setInterval(save,3000);
 document.addEventListener('visibilitychange',function(){if(document.hidden)save()});
 render();
 checkAch();
+/* ===== Рейтинг (Supabase) ===== */
+var SB_URL='https://duftkzlsfuztquhipixs.supabase.co';
+var SB_KEY='sb_publishable_443o3tNXlipmb6ldwA0gmA_hCFnaWZm';
+function sbHeaders(){return {'apikey':SB_KEY,'Content-Type':'application/json'}}
+function syncMe(){
+if(!user||!user.id)return;
+try{fetch(SB_URL+'/rest/v1/rpc/upsert_player',{method:'POST',headers:sbHeaders(),body:JSON.stringify({p_id:user.id,p_name:uname,p_coins:S.coins,p_income:income(),p_ref:null})}).catch(function(){})}catch(e){}
+}
+function topBox(inner){return '<div class="box"><h3>🏆 Рейтинг игроков</h3>'+inner+'</div>'}
+function loadTop(){
+view.innerHTML=topBox('<span class="dim">Загрузка…</span>');
+syncMe();
+fetch(SB_URL+'/rest/v1/players?select=tg_id,name,coins,income&order=income.desc,coins.desc&limit=20',{headers:sbHeaders()})
+.then(function(r){return r.json()})
+.then(function(rows){
+if(tab!=='top')return;
+if(!Array.isArray(rows)||!rows.length){view.innerHTML=topBox('<span class="dim">Пока никого нет. Вы будете первым!</span>');return}
+var h='';
+rows.forEach(function(p,i){
+var me=user&&p.tg_id===user.id;
+var medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'.';
+h+='<div class="task"><div><b>'+medal+' '+String(p.name).replace(/</g,'&lt;')+(me?' (вы)':'')+'</b><div class="sm">🪙 '+fmt(p.coins)+'</div></div><div class="lv">'+fmt(p.income)+'/сек</div></div>';
+});
+view.innerHTML=topBox(h+'<div class="sm" style="margin-top:8px">Рейтинг по доходу в секунду</div>');
+}).catch(function(){if(tab==='top')view.innerHTML=topBox('<span class="dim">Не удалось загрузить рейтинг. Проверьте интернет.</span>')});
+}
+var _render0=render;
+render=function(){_render0();if(tab==='top')loadTop()};
+setInterval(syncMe,30000);
+document.addEventListener('visibilitychange',function(){if(document.hidden)syncMe()});
+setTimeout(syncMe,3000);
 </script>
 </body>
 </html>
