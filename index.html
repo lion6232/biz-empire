@@ -17,6 +17,7 @@ header{padding:16px 16px 8px}
 .chip b{font-size:20px;color:#f5c542}
 .chip.cash b{color:#6ee7a0}
 .rate{padding:0 16px 8px;font-size:13px;color:#8d93ad}
+.rate .bo{color:#f5c542;font-weight:700}
 .card{display:flex;align-items:center;gap:12px;margin:10px 16px;padding:12px;background:linear-gradient(145deg,#1a1f3d,#12162e);border:1px solid #2a3060;border-radius:16px;animation:in .3s ease}
 .card.mg{border-color:#f5c542}
 @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -32,9 +33,9 @@ button.buy:active:not(:disabled){transform:scale(.95)}
 button.mgr{margin-top:6px;background:#232a55;color:#f5c542;border:1px solid #3a4390;border-radius:10px;padding:5px 9px;font-size:12px;font-weight:700}
 button.mgr:disabled{color:#6d7396;border-color:#2a3060}
 .mdone{margin-top:6px;font-size:12px;color:#6ee7a0;font-weight:700}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0b0e1c;border-top:1px solid #222749;padding:6px 6px calc(8px + env(safe-area-inset-bottom))}
-nav button{flex:1;background:none;border:0;color:#6d7396;font-size:11px;padding:6px 0}
-nav button span{display:block;font-size:22px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0b0e1c;border-top:1px solid #222749;padding:6px 2px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:#6d7396;font-size:10px;padding:6px 0}
+nav button span{display:block;font-size:21px}
 nav button.on{color:#f5c542}
 .box{margin:12px 16px;padding:16px;background:#151935;border:1px solid #2a3060;border-radius:16px;font-size:14px;line-height:1.5}
 .box h3{margin:0 0 8px}
@@ -46,6 +47,8 @@ nav button.on{color:#f5c542}
 .ach{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #222749;opacity:.45}
 .ach.on{opacity:1}
 .ach span{font-size:24px}
+.shop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.shop .buy{min-width:100px}
 button.reset{margin-top:10px;background:#3a1f2b;color:#ff8a9b;border:0;border-radius:10px;padding:10px 14px}
 #toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#f5c542;color:#1a1300;padding:8px 14px;border-radius:12px;font-weight:700;font-size:13px;display:none;z-index:9}
 .pop{position:fixed;pointer-events:none;color:#f5c542;font-weight:800;font-size:16px;text-shadow:0 2px 6px #000;animation:up .9s ease-out forwards;z-index:10}
@@ -63,6 +66,7 @@ button.reset{margin-top:10px;background:#3a1f2b;color:#ff8a9b;border:0;border-ra
 <div id="view"></div>
 <nav id="nav">
 <button data-tab="biz" class="on"><span>🏢</span>Бизнес</button>
+<button data-tab="shop"><span>🛍️</span>Магазин</button>
 <button data-tab="tasks"><span>📋</span>Задания</button>
 <button data-tab="top"><span>🏆</span>Рейтинг</button>
 <button data-tab="me"><span>👤</span>Профиль</button>
@@ -81,16 +85,23 @@ var B=[
 {id:'factory',name:'Фабрика',icon:'🏭',base:15000,inc:260}
 ];
 var KEY='bizempire_v1';
-function newState(){return {coins:20,lv:{},mgr:{},ach:{},streak:0,last:'',max:20,day:null,t:Date.now()}}
+var MAXOFF=6;
+function newState(){return {coins:20,lv:{},mgr:{},ach:{},streak:0,last:'',max:20,day:null,boostEnd:0,offLv:0,t:Date.now()}}
 var S=newState();
 try{var r=JSON.parse(localStorage.getItem(KEY));if(r&&typeof r.coins==='number'){S=r;
 if(!S.lv)S.lv={};if(!S.mgr)S.mgr={};if(!S.ach)S.ach={};
 if(typeof S.streak!=='number')S.streak=0;if(!S.last)S.last='';
-if(!S.max)S.max=S.coins;if(!S.day)S.day=null;}}catch(e){}
+if(!S.max)S.max=S.coins;if(!S.day)S.day=null;
+if(typeof S.boostEnd!=='number')S.boostEnd=0;if(typeof S.offLv!=='number')S.offLv=0;}}catch(e){}
 
 function mult(b){return S.mgr[b.id]?2:1}
 function bInc(b){return b.inc*(S.lv[b.id]||0)*mult(b)}
-function income(){var s=0;B.forEach(function(b){s+=bInc(b)});return s}
+function incomeBase(){var s=0;B.forEach(function(b){s+=bInc(b)});return s}
+function boostOn(){return Date.now()<S.boostEnd}
+function income(){return incomeBase()*(boostOn()?2:1)}
+function capSec(){return (2+S.offLv)*3600}
+function boostCost(){return Math.max(500,Math.floor(incomeBase()*900))}
+function offCost(){return 5000*Math.pow(2,S.offLv)}
 function cost(b){return Math.ceil(b.base*Math.pow(1.15,S.lv[b.id]||0))}
 function mcost(b){return b.base*10}
 function fmt(n){
@@ -100,6 +111,7 @@ if(n>=1e4)return (n/1e3).toFixed(1)+'K';
 if(n>=100)return String(Math.floor(n));
 return n.toFixed(1);
 }
+function mmss(ms){var s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2)}
 function save(){S.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function haptic(){try{tg.HapticFeedback.impactOccurred('light')}catch(e){}}
 function toast(t){var el=document.getElementById('toast');el.textContent=t;el.style.display='block';setTimeout(function(){el.style.display='none'},3000)}
@@ -115,17 +127,17 @@ function today(){return fmtD(new Date())}
 function ensureDay(){
 var t=today();
 if(!S.day||S.day.d!==t){
-S.day={d:t,buys:0,earned:0,tgt:Math.max(300,Math.floor(income()*900)),c1:false,c2:false};
+S.day={d:t,buys:0,earned:0,tgt:Math.max(300,Math.floor(incomeBase()*900)),c1:false,c2:false};
 return true;
 }
 return false;
 }
-function r1(){return Math.max(100,Math.floor(income()*120))}
-function r2(){return Math.max(200,Math.floor(income()*240))}
+function r1(){return Math.max(100,Math.floor(incomeBase()*120))}
+function r2(){return Math.max(200,Math.floor(incomeBase()*240))}
 function dailyInfo(){
 var can=S.last!==today();
 var nst=(S.last===fmtD(new Date(Date.now()-864e5)))?S.streak+1:1;
-return {can:can,nst:nst,r:Math.max(50,Math.floor(income()*300))*Math.min(nst,7)};
+return {can:can,nst:nst,r:Math.max(50,Math.floor(incomeBase()*300))*Math.min(nst,7)};
 }
 
 function totalLv(){var s=0;B.forEach(function(b){s+=S.lv[b.id]||0});return s}
@@ -147,7 +159,7 @@ if(ch){save();if(tab==='tasks')render()}
 }
 
 ensureDay();
-var off=Math.min((Date.now()-S.t)/1000,7200);
+var off=Math.min((Date.now()-S.t)/1000,capSec());
 if(off>5&&income()>0){var g0=income()*off;S.coins+=g0;toast('Пока вас не было: +'+fmt(g0)+' 🪙')}
 S.t=Date.now();
 
@@ -171,6 +183,16 @@ m=S.mgr[b.id]?'<div class="mdone">👔 Управляющий нанят: дох
 h+='<div class="card'+(S.mgr[b.id]?' mg':'')+'"><div class="ic">'+b.icon+'</div><div class="inf"><b>'+b.name+'</b>'+(l?'<span class="lv">ур. '+l+'</span>':'')+'<div class="sm">Доход: '+fmt(bInc(b))+'/сек (+'+fmt(b.inc*mult(b))+' за уровень)</div>'+m+'</div>'+
 '<button class="buy" data-buy="'+b.id+'">'+(l?'Улучшить':'Купить')+'<br><small>🪙 '+fmt(cost(b))+'</small></button></div>';
 });
+}else if(tab==='shop'){
+h+='<div class="box"><div class="shop"><div><h3>⚡ Буст ×2 на 10 минут</h3><div class="dim">Удваивает весь доход. Повторная покупка продлевает время.</div><div class="mdone" id="btimer"></div></div>'+
+'<button class="buy" data-shop="boost">Купить<br><small>🪙 '+fmt(boostCost())+'</small></button></div></div>';
+if(S.offLv<MAXOFF){
+h+='<div class="box"><div class="shop"><div><h3>🌙 Офлайн-накопления</h3><div class="dim">Сейчас копится до '+(2+S.offLv)+' ч, пока вас нет. Улучшение: +1 час (максимум '+(2+MAXOFF)+' ч).</div></div>'+
+'<button class="buy" data-shop="off">Улучшить<br><small>🪙 '+fmt(offCost())+'</small></button></div></div>';
+}else{
+h+='<div class="box"><h3>🌙 Офлайн-накопления</h3><div class="mdone">✅ Максимум: до '+(2+MAXOFF)+' ч</div></div>';
+}
+h+='<div class="box"><h3>💎 Скоро</h3><span class="dim">Платные наборы и реклама за награду появятся позже. Сейчас они не подключены.</span></div>';
 }else if(tab==='tasks'){
 ensureDay();
 var d=S.day,di=dailyInfo();
@@ -187,7 +209,7 @@ h='<div class="box"><h3>🏆 Рейтинг игроков</h3><span class="dim"
 }else{
 var id=user?user.id:'—';
 h='<div class="box"><h3>👤 '+uname.replace(/</g,'&lt;')+'</h3><span class="dim">ID: '+id+'</span></div>'+
-'<div class="box"><h3>Балансы</h3>🪙 Business Coins: внутриигровая валюта, не выводится.<br>💵 Cash Rewards: отдельный баланс, пока недоступен.<br><br><span class="dim">Версия: прототип 0.3</span></div>'+
+'<div class="box"><h3>Балансы</h3>🪙 Business Coins: внутриигровая валюта, не выводится.<br>💵 Cash Rewards: отдельный баланс, пока недоступен.<br><br><span class="dim">Версия: прототип 0.4</span></div>'+
 '<div class="box"><button class="reset" id="reset">Сбросить прогресс</button></div>';
 }
 view.innerHTML=h;
@@ -198,11 +220,18 @@ if(rs)rs.onclick=function(){if(confirm('Сбросить весь прогрес
 
 function upd(){
 document.getElementById('coins').textContent=fmt(S.coins);
-document.getElementById('rate').textContent='Доход: '+fmt(income())+' 🪙/сек';
+var rt='Доход: '+fmt(income())+' 🪙/сек';
+if(boostOn())rt+=' <span class="bo">⚡ ×2 ещё '+mmss(S.boostEnd-Date.now())+'</span>';
+document.getElementById('rate').innerHTML=rt;
 var bs=document.querySelectorAll('[data-buy]');
 for(var i=0;i<bs.length;i++){bs[i].disabled=S.coins<cost(byId(bs[i].getAttribute('data-buy')))}
 var ms=document.querySelectorAll('[data-mgr]');
 for(var j=0;j<ms.length;j++){ms[j].disabled=S.coins<mcost(byId(ms[j].getAttribute('data-mgr')))}
+if(tab==='shop'){
+var sb=document.querySelector('[data-shop="boost"]');if(sb)sb.disabled=S.coins<boostCost();
+var so=document.querySelector('[data-shop="off"]');if(so)so.disabled=S.coins<offCost();
+var bt=document.getElementById('btimer');if(bt)bt.textContent=boostOn()?'⚡ Активен: ещё '+mmss(S.boostEnd-Date.now()):'';
+}
 if(tab==='tasks'&&S.day){
 var p1=document.getElementById('p1'),p2=document.getElementById('p2');
 if(p1)p1.textContent=Math.min(S.day.buys,5)+'/5';
@@ -230,6 +259,24 @@ var mc=mcost(bb);
 if(S.coins<mc||S.mgr[bb.id])return;
 S.coins-=mc;S.mgr[bb.id]=true;
 save();haptic();pop(e,'👔 ×2');render();checkAch();
+return;
+}
+var sh=e.target.closest('[data-shop]');
+if(sh){
+var k2=sh.getAttribute('data-shop');
+if(k2==='boost'){
+var bc=boostCost();
+if(S.coins<bc)return;
+S.coins-=bc;
+S.boostEnd=Math.max(Date.now(),S.boostEnd)+600000;
+pop(e,'⚡ ×2');
+}else if(k2==='off'){
+var oc=offCost();
+if(S.coins<oc||S.offLv>=MAXOFF)return;
+S.coins-=oc;S.offLv++;
+pop(e,'🌙 +1 ч');
+}
+save();haptic();render();
 return;
 }
 var cl=e.target.closest('[data-claim]');
@@ -265,7 +312,7 @@ haptic();render();
 var last=Date.now();
 setInterval(function(){
 var n=Date.now();
-var g=income()*Math.min(n-last,7200000)/1000;
+var g=income()*Math.min(n-last,capSec()*1000)/1000;
 last=n;
 S.coins+=g;
 var nd=ensureDay();
