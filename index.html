@@ -39,6 +39,13 @@ nav button.on{color:#f5c542}
 .box{margin:12px 16px;padding:16px;background:#151935;border:1px solid #2a3060;border-radius:16px;font-size:14px;line-height:1.5}
 .box h3{margin:0 0 8px}
 .dim{color:#8d93ad}
+.task{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #222749}
+.task:first-of-type{border-top:0}
+.claim{margin-top:8px}
+.task .claim{margin-top:0}
+.ach{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #222749;opacity:.45}
+.ach.on{opacity:1}
+.ach span{font-size:24px}
 button.reset{margin-top:10px;background:#3a1f2b;color:#ff8a9b;border:0;border-radius:10px;padding:10px 14px}
 #toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#f5c542;color:#1a1300;padding:8px 14px;border-radius:12px;font-weight:700;font-size:13px;display:none;z-index:9}
 .pop{position:fixed;pointer-events:none;color:#f5c542;font-weight:800;font-size:16px;text-shadow:0 2px 6px #000;animation:up .9s ease-out forwards;z-index:10}
@@ -74,8 +81,12 @@ var B=[
 {id:'factory',name:'Фабрика',icon:'🏭',base:15000,inc:260}
 ];
 var KEY='bizempire_v1';
-var S={coins:20,lv:{},mgr:{},t:Date.now()};
-try{var r=JSON.parse(localStorage.getItem(KEY));if(r&&typeof r.coins==='number'){S=r;if(!S.lv)S.lv={};if(!S.mgr)S.mgr={}}}catch(e){}
+function newState(){return {coins:20,lv:{},mgr:{},ach:{},streak:0,last:'',max:20,day:null,t:Date.now()}}
+var S=newState();
+try{var r=JSON.parse(localStorage.getItem(KEY));if(r&&typeof r.coins==='number'){S=r;
+if(!S.lv)S.lv={};if(!S.mgr)S.mgr={};if(!S.ach)S.ach={};
+if(typeof S.streak!=='number')S.streak=0;if(!S.last)S.last='';
+if(!S.max)S.max=S.coins;if(!S.day)S.day=null;}}catch(e){}
 
 function mult(b){return S.mgr[b.id]?2:1}
 function bInc(b){return b.inc*(S.lv[b.id]||0)*mult(b)}
@@ -99,12 +110,54 @@ document.body.appendChild(d);setTimeout(function(){d.remove()},950);
 }
 function byId(id){return B.filter(function(x){return x.id===id})[0]}
 
+function fmtD(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function today(){return fmtD(new Date())}
+function ensureDay(){
+var t=today();
+if(!S.day||S.day.d!==t){
+S.day={d:t,buys:0,earned:0,tgt:Math.max(300,Math.floor(income()*900)),c1:false,c2:false};
+return true;
+}
+return false;
+}
+function r1(){return Math.max(100,Math.floor(income()*120))}
+function r2(){return Math.max(200,Math.floor(income()*240))}
+function dailyInfo(){
+var can=S.last!==today();
+var nst=(S.last===fmtD(new Date(Date.now()-864e5)))?S.streak+1:1;
+return {can:can,nst:nst,r:Math.max(50,Math.floor(income()*300))*Math.min(nst,7)};
+}
+
+function totalLv(){var s=0;B.forEach(function(b){s+=S.lv[b.id]||0});return s}
+function mgrCount(){var s=0;B.forEach(function(b){if(S.mgr[b.id])s++});return s}
+var A=[
+{id:'a1',n:'Первый шаг',d:'Купить первое предприятие',ok:function(){return totalLv()>=1}},
+{id:'a2',n:'Предприниматель',d:'Суммарно 10 уровней',ok:function(){return totalLv()>=10}},
+{id:'a3',n:'Менеджер',d:'Нанять управляющего',ok:function(){return mgrCount()>=1}},
+{id:'a4',n:'Тысячник',d:'Накопить 1000 монет',ok:function(){return S.max>=1000}},
+{id:'a5',n:'Миллионер',d:'Накопить 1 000 000 монет',ok:function(){return S.max>=1e6}},
+{id:'a6',n:'Магнат',d:'Открыть все 4 предприятия',ok:function(){return B.every(function(b){return (S.lv[b.id]||0)>=1})}}
+];
+function checkAch(){
+var ch=false;
+A.forEach(function(a){
+if(!S.ach[a.id]&&a.ok()){S.ach[a.id]=true;ch=true;toast('🏆 Достижение: '+a.n)}
+});
+if(ch){save();if(tab==='tasks')render()}
+}
+
+ensureDay();
 var off=Math.min((Date.now()-S.t)/1000,7200);
-if(off>5&&income()>0){var g=income()*off;S.coins+=g;toast('Пока вас не было: +'+fmt(g)+' 🪙')}
+if(off>5&&income()>0){var g0=income()*off;S.coins+=g0;toast('Пока вас не было: +'+fmt(g0)+' 🪙')}
 S.t=Date.now();
 
 var tab='biz';
 var view=document.getElementById('view');
+
+function taskRow(title,pid,prog,key,claimed,locked,reward){
+return '<div class="task"><div><div>'+title+'</div><div class="sm" id="'+pid+'">'+prog+'</div></div>'+
+(claimed?'<span class="mdone">✅</span>':'<button class="buy claim" data-claim="'+key+'"'+(locked?' disabled':'')+'>🪙 '+fmt(reward)+'</button>')+'</div>';
+}
 
 function render(){
 var h='';
@@ -119,19 +172,28 @@ h+='<div class="card'+(S.mgr[b.id]?' mg':'')+'"><div class="ic">'+b.icon+'</div>
 '<button class="buy" data-buy="'+b.id+'">'+(l?'Улучшить':'Купить')+'<br><small>🪙 '+fmt(cost(b))+'</small></button></div>';
 });
 }else if(tab==='tasks'){
-h='<div class="box"><h3>📋 Ежедневные задания</h3><span class="dim">Скоро. Появятся на следующем этапе.</span></div>';
+ensureDay();
+var d=S.day,di=dailyInfo();
+h+='<div class="box"><h3>🎁 Ежедневная награда</h3><div class="dim">Серия входов: '+(di.can?di.nst-1:S.streak)+' дн. (бонус растёт до ×7)</div>'+
+(di.can?'<button class="buy claim" data-claim="daily">Забрать 🪙 '+fmt(di.r)+'</button>':'<div class="mdone">✅ Получено. Приходите завтра!</div>')+'</div>';
+h+='<div class="box"><h3>📋 Задания дня</h3>'+
+taskRow('Сделать 5 покупок или улучшений','p1',Math.min(d.buys,5)+'/5','c1',d.c1,d.buys<5,r1())+
+taskRow('Заработать '+fmt(d.tgt)+' монет','p2',fmt(Math.min(d.earned,d.tgt))+'/'+fmt(d.tgt),'c2',d.c2,d.earned<d.tgt,r2())+'</div>';
+var cnt=A.filter(function(a){return S.ach[a.id]}).length;
+h+='<div class="box"><h3>🏆 Достижения ('+cnt+'/'+A.length+')</h3>'+
+A.map(function(a){var on=S.ach[a.id];return '<div class="ach'+(on?' on':'')+'"><span>'+(on?'🏆':'🔒')+'</span><div><b>'+a.n+'</b><div class="sm">'+a.d+'</div></div></div>'}).join('')+'</div>';
 }else if(tab==='top'){
 h='<div class="box"><h3>🏆 Рейтинг игроков</h3><span class="dim">Скоро. Нужен сервер, подключим позже.</span></div>';
 }else{
 var id=user?user.id:'—';
 h='<div class="box"><h3>👤 '+uname.replace(/</g,'&lt;')+'</h3><span class="dim">ID: '+id+'</span></div>'+
-'<div class="box"><h3>Балансы</h3>🪙 Business Coins: внутриигровая валюта, не выводится.<br>💵 Cash Rewards: отдельный баланс, пока недоступен.<br><br><span class="dim">Версия: прототип 0.2</span></div>'+
+'<div class="box"><h3>Балансы</h3>🪙 Business Coins: внутриигровая валюта, не выводится.<br>💵 Cash Rewards: отдельный баланс, пока недоступен.<br><br><span class="dim">Версия: прототип 0.3</span></div>'+
 '<div class="box"><button class="reset" id="reset">Сбросить прогресс</button></div>';
 }
 view.innerHTML=h;
 upd();
 var rs=document.getElementById('reset');
-if(rs)rs.onclick=function(){if(confirm('Сбросить весь прогресс?')){S={coins:20,lv:{},mgr:{},t:Date.now()};save();render()}};
+if(rs)rs.onclick=function(){if(confirm('Сбросить весь прогресс?')){S=newState();ensureDay();save();render()}};
 }
 
 function upd(){
@@ -141,6 +203,13 @@ var bs=document.querySelectorAll('[data-buy]');
 for(var i=0;i<bs.length;i++){bs[i].disabled=S.coins<cost(byId(bs[i].getAttribute('data-buy')))}
 var ms=document.querySelectorAll('[data-mgr]');
 for(var j=0;j<ms.length;j++){ms[j].disabled=S.coins<mcost(byId(ms[j].getAttribute('data-mgr')))}
+if(tab==='tasks'&&S.day){
+var p1=document.getElementById('p1'),p2=document.getElementById('p2');
+if(p1)p1.textContent=Math.min(S.day.buys,5)+'/5';
+if(p2)p2.textContent=fmt(Math.min(S.day.earned,S.day.tgt))+'/'+fmt(S.day.tgt);
+var c1=document.querySelector('[data-claim="c1"]');if(c1)c1.disabled=S.day.buys<5;
+var c2=document.querySelector('[data-claim="c2"]');if(c2)c2.disabled=S.day.earned<S.day.tgt;
+}
 }
 
 view.addEventListener('click',function(e){
@@ -149,8 +218,9 @@ if(t){
 var b=byId(t.getAttribute('data-buy'));
 var c=cost(b);
 if(S.coins<c)return;
-S.coins-=c;S.lv[b.id]=(S.lv[b.id]||0)+1;
-save();haptic();pop(e,'+'+fmt(b.inc*mult(b))+'/сек');render();
+ensureDay();
+S.coins-=c;S.lv[b.id]=(S.lv[b.id]||0)+1;S.day.buys++;
+save();haptic();pop(e,'+'+fmt(b.inc*mult(b))+'/сек');render();checkAch();
 return;
 }
 var m=e.target.closest('[data-mgr]');
@@ -159,7 +229,26 @@ var bb=byId(m.getAttribute('data-mgr'));
 var mc=mcost(bb);
 if(S.coins<mc||S.mgr[bb.id])return;
 S.coins-=mc;S.mgr[bb.id]=true;
-save();haptic();pop(e,'👔 ×2');render();
+save();haptic();pop(e,'👔 ×2');render();checkAch();
+return;
+}
+var cl=e.target.closest('[data-claim]');
+if(cl){
+var k=cl.getAttribute('data-claim');
+ensureDay();
+if(k==='daily'){
+var di=dailyInfo();
+if(!di.can)return;
+S.coins+=di.r;S.streak=di.nst;S.last=today();
+toast('🎁 +'+fmt(di.r)+' 🪙 (серия '+di.nst+' дн.)');
+}else if(k==='c1'){
+if(S.day.c1||S.day.buys<5)return;
+S.day.c1=true;S.coins+=r1();
+}else if(k==='c2'){
+if(S.day.c2||S.day.earned<S.day.tgt)return;
+S.day.c2=true;S.coins+=r2();
+}
+save();haptic();pop(e,'+🪙');render();
 }
 });
 
@@ -176,12 +265,20 @@ haptic();render();
 var last=Date.now();
 setInterval(function(){
 var n=Date.now();
-S.coins+=income()*Math.min(n-last,7200000)/1000;
-last=n;upd();
+var g=income()*Math.min(n-last,7200000)/1000;
+last=n;
+S.coins+=g;
+var nd=ensureDay();
+S.day.earned+=g;
+if(S.coins>S.max)S.max=S.coins;
+if(nd&&tab==='tasks')render();
+checkAch();
+upd();
 },250);
 setInterval(save,3000);
 document.addEventListener('visibilitychange',function(){if(document.hidden)save()});
 render();
+checkAch();
 </script>
 </body>
 </html>
