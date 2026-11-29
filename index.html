@@ -54,6 +54,35 @@ button.reset{margin-top:10px;background:#3a1f2b;color:#ff8a9b;border:0;border-ra
 .pop{position:fixed;pointer-events:none;color:#f5c542;font-weight:800;font-size:16px;text-shadow:0 2px 6px #000;animation:up .9s ease-out forwards;z-index:10}
 @keyframes up{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-60px)}}
 </style>
+<style id="theme2">
+body{background:radial-gradient(1200px 600px at 50% -200px,#1d2350 0%,#0f1220 60%) fixed,#0f1220}
+.title{background:linear-gradient(90deg,#f5c542,#fff3b0,#f5c542);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:shine 4s linear infinite}
+@keyframes shine{to{background-position:-200% 0}}
+.chip{box-shadow:0 4px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+.chip b{text-shadow:0 0 14px rgba(245,197,66,.35)}
+.chip.cash b{text-shadow:0 0 14px rgba(110,231,160,.3)}
+.card{box-shadow:0 6px 20px rgba(0,0,0,.35);transition:transform .15s,border-color .3s}
+.card:active{transform:scale(.985)}
+.card.mg{box-shadow:0 0 0 1px rgba(245,197,66,.25),0 6px 22px rgba(245,197,66,.12)}
+.ic{box-shadow:inset 0 0 0 1px #2a3060;animation:float 3.5s ease-in-out infinite}
+#view>.card:nth-child(2n) .ic{animation-delay:.6s}
+#view>.card:nth-child(3n) .ic{animation-delay:1.2s}
+@keyframes float{50%{transform:translateY(-3px)}}
+.box{animation:in .3s ease both;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+button.buy{position:relative;overflow:hidden}
+button.buy:not(:disabled)::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:sweep 3s ease-in-out infinite;pointer-events:none}
+@keyframes sweep{0%,60%{left:-60%}100%{left:130%}}
+nav{background:rgba(11,14,28,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+nav button{position:relative;transition:color .2s}
+nav button.on::after{content:"";position:absolute;top:-6px;left:30%;right:30%;height:3px;border-radius:3px;background:#f5c542}
+nav button.on span{animation:bounce .35s}
+@keyframes bounce{40%{transform:translateY(-6px) scale(1.15)}}
+#toast{box-shadow:0 8px 24px rgba(0,0,0,.4);animation:drop .3s ease}
+@keyframes drop{from{transform:translate(-50%,-20px);opacity:0}}
+.coin{position:fixed;pointer-events:none;z-index:10;font-size:18px;animation:burst .8s ease-out forwards}
+@keyframes burst{from{opacity:1;transform:translate(-50%,-50%) scale(.6)}to{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.1)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
 </head>
 <body>
 <div id="toast"></div>
@@ -407,6 +436,19 @@ render();
 });
 var _render1=render;
 render=function(){_render1();if(tab==='me'){view.insertAdjacentHTML('beforeend',refBox());loadRef()}};
+/* ===== Эффекты ===== */
+function burst(e,ch){
+var x=(e&&e.clientX)||200,y=(e&&e.clientY)||300;
+for(var i=0;i<7;i++){
+var d=document.createElement('div');d.className='coin';d.textContent=ch||'🪙';
+var a=Math.PI*2*i/7+Math.random()*.6,r=40+Math.random()*40;
+d.style.left=x+'px';d.style.top=y+'px';
+d.style.setProperty('--dx',Math.cos(a)*r+'px');d.style.setProperty('--dy',(Math.sin(a)*r-20)+'px');
+document.body.appendChild(d);
+(function(el){setTimeout(function(){el.remove()},850)})(d);
+}
+}
+if(typeof pop==='function'){var _pop=pop;pop=function(e,t){_pop(e,t);try{burst(e,/👔/.test(t)?'⭐':/⚡/.test(t)?'⚡':'🪙')}catch(er){}}}
 </script>
 </body>
 </html>
