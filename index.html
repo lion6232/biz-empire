@@ -542,10 +542,10 @@ function offlineReward(off){
 if(typeof off!=='number'||!isFinite(off)||off<5)return;
 var inc=income();
 if(!isFinite(inc)||inc<=0)return;
-var g=inc*off;
+var g=inc*off;stat();
 if(!isFinite(g)||g<=0)return;
 S.coins+=g;
-S.offTotal=(S.offTotal||0)+g;
+S.offTotal=(S.offTotal||0)+g;statAdd('earned',g);
 if(off>=60)showOffline(off,g,inc);else toast('Пока вас не было: +'+fmt(g)+' 🪙');
 try{save()}catch(e){}
 }
@@ -616,7 +616,7 @@ var r=mgrRank(b);
 if(r>=3)return;
 var c=mcost(b);
 if(!(S.coins>=c))return;
-S.coins-=c;S.mgr[b.id]=r+1;
+S.coins-=c;S.mgr[b.id]=r+1;statAdd('hires',1);statAdd('spent',c);
 save();haptic();
 try{pop(e,'👔 ×'+mgType(mgInfo(b.id).t).m[r])}catch(er){}
 render();
@@ -704,7 +704,7 @@ var n=bulkN(b),c=bulkCost(b,n);
 if(!(S.coins>=c))return;
 var l0=S.lv[b.id]||0;
 try{ensureDay()}catch(er){}
-S.coins-=c;S.lv[b.id]=l0+n;
+S.coins-=c;S.lv[b.id]=l0+n;statAdd('ups',n);statAdd('spent',c);
 try{S.day.buys++}catch(er){}
 save();haptic();
 try{pop(e,'+'+fmt(b.inc*mult(b)*msFactor(b)*n)+'/сек')}catch(er){}
@@ -720,6 +720,94 @@ _bulk=(v==='max')?'max':Number(v);
 try{localStorage.setItem('bizempire_bulk',String(v))}catch(er){}
 haptic();render();
 });
+try{render()}catch(e){}
+/* ===== Статистика империи (этап 5) ===== */
+function invested(){
+var s=0,mc=[10,1000,100000];
+B.forEach(function(b){
+var l=S.lv[b.id]||0;
+s+=b.base*(Math.pow(1.15,l)-1)/0.15;
+var r=mgrRank(b);
+for(var k=0;k<r;k++)s+=b.base*mc[k];
+});
+return s;
+}
+function statInit(){
+var ups=0,hires=0,sp=invested();
+B.forEach(function(b){ups+=S.lv[b.id]||0;hires+=mgrRank(b)});
+S.st={t0:Date.now(),earned:(S.coins||0)+sp,spent:sp,ups:ups,hires:hires,play:0,sess:0};
+}
+function stat(){
+if(!S.st||typeof S.st!=='object')statInit();
+return S.st;
+}
+function statAdd(k,v){
+if(typeof v!=='number'||!isFinite(v)||v<0)return;
+var st=stat();
+st[k]=(st[k]||0)+v;
+}
+var _stLast=Date.now();
+function statTick(){
+var n=Date.now(),dt=(n-_stLast)/1000;
+_stLast=n;
+if(!(dt>0))return;
+var g=income();
+if(isFinite(g)&&g>0)statAdd('earned',g*Math.min(dt,capSec()));
+if(dt<=5&&!document.hidden)statAdd('play',dt);
+if(tab==='me'){var el=document.getElementById('stbox');if(el)el.innerHTML=statsInner()}
+}
+function fmtI(n){return n>=1e6?fmt(n):Math.floor(n).toLocaleString('ru-RU')}
+function stRow(a,v){return '<div class="task"><div>'+a+'</div><b style="color:#f5c542;text-align:right">'+v+'</b></div>'}
+function statsInner(){
+var st=stat(),inc=income(),tl=0,ms=0,mh=0,arr=[],tot=0;
+B.forEach(function(b){
+var l=S.lv[b.id]||0;
+tl+=l;ms+=msCount(l);
+if(mgrRank(b)>0)mh++;
+var i=bInc(b);tot+=i;
+if(l>0)arr.push({n:b.name,i:i});
+});
+arr.sort(function(a,b){return b.i-a.i});
+var h='<h3>📊 Статистика империи</h3>';
+h+=stRow('🏢 Стоимость империи','🪙 '+fmt(invested()));
+h+=stRow('⚡ Доход в секунду','🪙 '+fmt(inc));
+h+=stRow('🕐 Доход в час','🪙 '+fmt(inc*3600));
+h+=stRow('📅 Доход в сутки','🪙 '+fmt(inc*86400));
+h+=stRow('💰 Заработано за всё время ≈','🪙 '+fmt(st.earned||0));
+h+=stRow('🌙 Из них офлайн','🪙 '+fmt(S.offTotal||0));
+h+=stRow('🛒 Покупок и улучшений',fmtI(st.ups||0));
+h+=stRow('🏗️ Всего уровней',fmtI(tl));
+h+=stRow('👔 Управляющие',mh+' из '+B.length+' · повышений: '+fmtI(st.hires||0));
+h+=stRow('⭐ Вех пройдено',fmtI(ms));
+h+=stRow('⏱️ Время в игре',fmtDur(st.play||0));
+h+=stRow('🚀 Запусков игры',fmtI(st.sess||0));
+if(arr.length&&tot>0){
+h+='<div class="sm" style="margin:12px 0 6px"><b>Доля дохода по предприятиям</b></div>';
+arr.forEach(function(x){
+var p=x.i/tot*100;
+h+='<div class="sm">'+x.n+' · '+(p<10?p.toFixed(1):Math.round(p))+'%</div><div class="bar"><i style="width:'+Math.max(2,Math.round(p))+'%"></i></div>';
+});
+}
+h+='<div class="sm" style="margin-top:8px">Ведётся с '+new Date(st.t0||Date.now()).toLocaleDateString('ru-RU')+'. Данные до этой даты оценены приблизительно (≈).</div>';
+return h;
+}
+(function(){
+var st=document.createElement('style');st.id='st5css';
+st.textContent='.bar{height:6px;border-radius:6px;background:#232a55;overflow:hidden;margin:3px 0 8px}.bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#f5c542,#e8793a)}';
+document.head.appendChild(st);
+})();
+function patchStats(){
+if(tab!=='me')return;
+var old=document.getElementById('stbox');
+if(old)old.remove();
+var first=view.querySelector('.box');
+var html='<div class="box" id="stbox">'+statsInner()+'</div>';
+if(first)first.insertAdjacentHTML('afterend',html);else view.insertAdjacentHTML('afterbegin',html);
+}
+var _render4=render;
+render=function(){_render4();patchStats()};
+setInterval(statTick,1000);
+try{stat().sess=(stat().sess||0)+1}catch(e){}
 try{render()}catch(e){}
 </script>
 </body>
