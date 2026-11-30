@@ -499,7 +499,7 @@ if(!S.lv||typeof S.lv!=='object')S.lv={};
 if(!S.mgr||typeof S.mgr!=='object')S.mgr={};
 B.forEach(function(b){
 if(S.lv[b.id]!==undefined)S.lv[b.id]=Math.min(Math.floor(num(S.lv[b.id],0)),100000);
-if(S.mgr[b.id]!==undefined)S.mgr[b.id]=!!S.mgr[b.id];
+if(S.mgr[b.id]!==undefined){var mv=S.mgr[b.id];S.mgr[b.id]=(mv===true)?true:Math.max(0,Math.min(3,Math.floor(Number(mv)||0)))}
 });
 if(typeof MAXOFF!=='undefined')S.offLv=Math.min(Math.floor(num(S.offLv,0)),MAXOFF);
 S.boostEnd=Math.min(num(S.boostEnd,0),n+864e5);
@@ -550,6 +550,79 @@ if(off>=60)showOffline(off,g,inc);else toast('Пока вас не было: +'+
 try{save()}catch(e){}
 }
 window.addEventListener('pagehide',function(){try{save()}catch(e){}});
+/* ===== Управляющие v2 (ранги и типы) ===== */
+function mgInfo(id){
+var M={kiosk:['Алина','trade'],cafe:['Марко','trade'],market:['Ирина','fin'],factory:['Виктор','prod'],restaurant:['Лука','trade'],bank:['Эмилия','fin'],itstudio:['Макс','prod'],oil:['Хасан','prod'],space:['Илана','fin']};
+var v=M[id]||['Управляющий','trade'];
+return {n:v[0],t:v[1]};
+}
+function mgType(t){
+var T={trade:{t:'Торговец',m:[2,3,5],d:[0,.05,.1]},fin:{t:'Финансист',m:[2,2.5,4],d:[.05,.1,.2]},prod:{t:'Производственник',m:[2,4,7],d:[0,0,0]}};
+return T[t]||T.trade;
+}
+function mgRanks(){return ['Помощник','Менеджер','Директор']}
+function mgrRank(b){
+var v=S.mgr&&S.mgr[b.id];
+if(v===true)return 1;
+v=Math.floor(Number(v)||0);
+return v<0?0:(v>3?3:v);
+}
+function mgrDisc(b){var r=mgrRank(b);return r?mgType(mgInfo(b.id).t).d[r-1]:0}
+function mult(b){var r=mgrRank(b);return r?mgType(mgInfo(b.id).t).m[r-1]:1}
+function cost(b){return Math.ceil(b.base*Math.pow(1.15,S.lv[b.id]||0)*(1-mgrDisc(b)))}
+function mcost(b){var r=mgrRank(b);return r>=3?Infinity:b.base*[10,1000,100000][r]}
+function pct(x){return Math.round(x*100)}
+function mgrHtml(b){
+if((S.lv[b.id]||0)<1)return '';
+var info=mgInfo(b.id),T=mgType(info.t),r=mgrRank(b),RN=mgRanks(),h='<div class="mg2">';
+if(r===0){
+h+='<div class="sm">👔 '+info.n+' · '+T.t+'</div><button class="mgr" data-mg2="'+b.id+'">Нанять: '+RN[0]+' (×'+T.m[0]+(T.d[0]?', −'+pct(T.d[0])+'%':'')+') · 🪙 '+fmt(mcost(b))+'</button>';
+}else if(r<3){
+h+='<div class="mdone">👔 '+info.n+' · '+RN[r-1]+' · ×'+T.m[r-1]+(T.d[r-1]?' · −'+pct(T.d[r-1])+'%':'')+'</div><button class="mgr" data-mg2="'+b.id+'">⬆️ '+RN[r]+' (×'+T.m[r]+(T.d[r]?', −'+pct(T.d[r])+'%':'')+') · 🪙 '+fmt(mcost(b))+'</button>';
+}else{
+h+='<div class="mdone">👑 '+info.n+' · '+RN[2]+' · ×'+T.m[2]+(T.d[2]?' · −'+pct(T.d[2])+'%':'')+'</div>';
+}
+return h+'</div>';
+}
+function updMgrBtns(){
+var bs=document.querySelectorAll('[data-mg2]');
+for(var i=0;i<bs.length;i++){var b=byId(bs[i].getAttribute('data-mg2'));if(b)bs[i].disabled=!(S.coins>=mcost(b))}
+}
+function patchMgr(){
+if(tab!=='biz')return;
+var cards=document.querySelectorAll('#view .card');
+for(var i=0;i<cards.length;i++){
+var bt=cards[i].querySelector('[data-buy]');
+if(!bt)continue;
+var b=byId(bt.getAttribute('data-buy'));
+var inf=cards[i].querySelector('.inf');
+if(!b||!inf)continue;
+var old=inf.querySelector('.mdone,button.mgr');
+while(old){old.remove();old=inf.querySelector('.mdone,button.mgr')}
+inf.insertAdjacentHTML('beforeend',mgrHtml(b));
+}
+updMgrBtns();
+}
+var _render2=render;
+render=function(){_render2();patchMgr()};
+var _upd2=upd;
+upd=function(){_upd2();updMgrBtns()};
+view.addEventListener('click',function(e){
+var t=e.target.closest('[data-mg2]');
+if(!t)return;
+var b=byId(t.getAttribute('data-mg2'));
+if(!b)return;
+var r=mgrRank(b);
+if(r>=3)return;
+var c=mcost(b);
+if(!(S.coins>=c))return;
+S.coins-=c;S.mgr[b.id]=r+1;
+save();haptic();
+try{pop(e,'👔 ×'+mgType(mgInfo(b.id).t).m[r])}catch(er){}
+render();
+try{checkAch()}catch(er){}
+});
+try{render()}catch(e){}
 </script>
 </body>
 </html>
