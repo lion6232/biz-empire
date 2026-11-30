@@ -124,7 +124,12 @@ var B=[
 {id:'kiosk',name:'Киоск',icon:'🏪',base:10,inc:0.5},
 {id:'cafe',name:'Кофейня',icon:'☕',base:120,inc:4},
 {id:'market',name:'Мини-маркет',icon:'🛒',base:1300,inc:30},
-{id:'factory',name:'Фабрика',icon:'🏭',base:15000,inc:260}
+{id:'factory',name:'Фабрика',icon:'🏭',base:15000,inc:260},
+{id:'restaurant',name:'Ресторан',icon:'🍽️',base:150000,inc:2200},
+{id:'bank',name:'Банк',icon:'🏦',base:2000000,inc:28000},
+{id:'itstudio',name:'IT-студия',icon:'💻',base:30000000,inc:380000},
+{id:'oil',name:'Нефтедобыча',icon:'🛢️',base:500000000,inc:5500000},
+{id:'space',name:'Космопорт',icon:'🚀',base:10000000000,inc:90000000}
 ];
 var KEY='bizempire_v1';
 var MAXOFF=6;
@@ -147,7 +152,7 @@ function offCost(){return 5000*Math.pow(2,S.offLv)}
 function cost(b){return Math.ceil(b.base*Math.pow(1.15,S.lv[b.id]||0))}
 function mcost(b){return b.base*10}
 function fmt(n){
-if(n>=1e9)return (n/1e9).toFixed(2)+'B';
+if(n>=1e15)return (n/1e15).toFixed(2)+'Qa';if(n>=1e12)return (n/1e12).toFixed(2)+'T';if(n>=1e9)return (n/1e9).toFixed(2)+'B';
 if(n>=1e6)return (n/1e6).toFixed(2)+'M';
 if(n>=1e4)return (n/1e3).toFixed(1)+'K';
 if(n>=100)return String(Math.floor(n));
@@ -190,7 +195,7 @@ var A=[
 {id:'a3',n:'Менеджер',d:'Нанять управляющего',ok:function(){return mgrCount()>=1}},
 {id:'a4',n:'Тысячник',d:'Накопить 1000 монет',ok:function(){return S.max>=1000}},
 {id:'a5',n:'Миллионер',d:'Накопить 1 000 000 монет',ok:function(){return S.max>=1e6}},
-{id:'a6',n:'Магнат',d:'Открыть все 4 предприятия',ok:function(){return B.every(function(b){return (S.lv[b.id]||0)>=1})}}
+{id:'a6',n:'Магнат',d:'Открыть все предприятия',ok:function(){return B.every(function(b){return (S.lv[b.id]||0)>=1})}}
 ];
 function checkAch(){
 var ch=false;
