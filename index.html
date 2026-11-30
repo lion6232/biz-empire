@@ -130,7 +130,7 @@ var KEY='bizempire_v1';
 var MAXOFF=6;
 function newState(){return {coins:20,lv:{},mgr:{},ach:{},streak:0,last:'',max:20,day:null,boostEnd:0,offLv:0,t:Date.now()}}
 var S=newState();
-try{var r=JSON.parse(localStorage.getItem(KEY));if(r&&typeof r.coins==='number'){S=r;
+try{var r=JSON.parse(localStorage.getItem(KEY));if(r&&typeof r.coins==='number'){S=verifyLoad(r);
 if(!S.lv)S.lv={};if(!S.mgr)S.mgr={};if(!S.ach)S.ach={};
 if(typeof S.streak!=='number')S.streak=0;if(!S.last)S.last='';
 if(!S.max)S.max=S.coins;if(!S.day)S.day=null;
@@ -154,7 +154,7 @@ if(n>=100)return String(Math.floor(n));
 return n.toFixed(1);
 }
 function mmss(ms){var s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2)}
-function save(){S.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){S.t=Date.now();try{fixState();delete S.h;S.h=hash(JSON.stringify(S));var j=JSON.stringify(S);localStorage.setItem(KEY,j);localStorage.setItem(KEY+'_bak',j)}catch(e){}}
 function haptic(){try{tg.HapticFeedback.impactOccurred('light')}catch(e){}}
 function toast(t){var el=document.getElementById('toast');el.textContent=t;el.style.display='block';setTimeout(function(){el.style.display='none'},3000)}
 function pop(e,text){
@@ -201,7 +201,7 @@ if(ch){save();if(tab==='tasks')render()}
 }
 
 ensureDay();
-var off=Math.min((Date.now()-S.t)/1000,capSec());
+var off=Math.min((Date.now()-S.t)/1000,capSec());offlineReward(off);off=0;
 if(off>5&&income()>0){var g0=income()*off;S.coins+=g0;toast('Пока вас не было: +'+fmt(g0)+' 🪙')}
 S.t=Date.now();
 
@@ -475,6 +475,76 @@ d.style.animationDelay=(-Math.random()*20)+'s';
 c.appendChild(d);
 }
 })();
+/* ===== Сохранение и офлайн-доход v2 ===== */
+function hash(str){
+var h1=0xdeadbeef,h2=0x41c6ce57,ch;
+str='bizempire-v1|'+str;
+for(var i=0;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}
+h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+return (4294967296*(2097151&h2)+(h1>>>0)).toString(36);
+}
+function fixState(){
+var n=Date.now();
+function num(v,d){return (typeof v==='number'&&isFinite(v)&&v>=0)?v:d}
+S.coins=Math.min(num(S.coins,0),1e300);
+S.max=Math.min(num(S.max,S.coins),1e300);
+if(S.max<S.coins)S.max=S.coins;
+if(!S.lv||typeof S.lv!=='object')S.lv={};
+if(!S.mgr||typeof S.mgr!=='object')S.mgr={};
+B.forEach(function(b){
+if(S.lv[b.id]!==undefined)S.lv[b.id]=Math.min(Math.floor(num(S.lv[b.id],0)),100000);
+if(S.mgr[b.id]!==undefined)S.mgr[b.id]=!!S.mgr[b.id];
+});
+if(typeof MAXOFF!=='undefined')S.offLv=Math.min(Math.floor(num(S.offLv,0)),MAXOFF);
+S.boostEnd=Math.min(num(S.boostEnd,0),n+864e5);
+if(!(typeof S.t==='number'&&isFinite(S.t))||S.t>n)S.t=n;
+}
+function validSave(o){
+if(!o||typeof o.coins!=='number')return false;
+if(o.h===undefined)return true;
+var c=Object.assign({},o);delete c.h;
+return hash(JSON.stringify(c))===o.h;
+}
+function verifyLoad(r){
+if(validSave(r))return r;
+try{
+var b=JSON.parse(localStorage.getItem(KEY+'_bak'));
+if(b&&b.h!==undefined&&validSave(b)){toast('Сохранение повреждено. Восстановлена резервная копия.');return b}
+}catch(e){}
+toast('Сохранение повреждено. Начата новая игра.');
+return newState();
+}
+function fmtDur(x){
+x=Math.floor(x);var h=Math.floor(x/3600),m=Math.floor((x%3600)/60);
+if(h>0)return h+' ч '+m+' мин';
+if(m>0)return m+' мин';
+return x+' сек';
+}
+function showOffline(off,g,inc){
+if(!document.getElementById('offcss')){
+var st=document.createElement('style');st.id='offcss';
+st.textContent='.offov{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(5,6,20,.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);animation:in .25s ease}.offcard{width:min(88vw,360px);padding:22px 18px;text-align:center;background:linear-gradient(145deg,#1a1f3d,#12162e);border:1px solid #f5c542;border-radius:20px;box-shadow:0 0 40px rgba(245,197,66,.25)}.offcard h2{margin:0 0 6px;color:#f5c542}.offcard .big{font-size:30px;font-weight:800;color:#f5c542;margin:10px 0;text-shadow:0 0 16px rgba(245,197,66,.4)}.offcard .row{color:#8d93ad;font-size:13px;margin:4px 0}';
+document.head.appendChild(st);
+}
+var capHit=off>=capSec()-1;
+var ov=document.createElement('div');ov.className='offov';
+ov.innerHTML='<div class="offcard"><h2>С возвращением! 👋</h2><div class="row">Вас не было: '+fmtDur(off)+'</div><div class="big">+🪙 '+fmt(g)+'</div><div class="row">Доход: '+fmt(inc)+' 🪙/сек</div>'+(capHit?'<div class="row">Достигнут лимит накопления ('+Math.round(capSec()/3600)+' ч). Его можно увеличить в магазине 🛍️</div>':'')+'<button class="buy" style="margin-top:14px;width:100%">Отлично</button></div>';
+ov.querySelector('button').onclick=function(){ov.remove()};
+document.body.appendChild(ov);
+}
+function offlineReward(off){
+if(typeof off!=='number'||!isFinite(off)||off<5)return;
+var inc=income();
+if(!isFinite(inc)||inc<=0)return;
+var g=inc*off;
+if(!isFinite(g)||g<=0)return;
+S.coins+=g;
+S.offTotal=(S.offTotal||0)+g;
+if(off>=60)showOffline(off,g,inc);else toast('Пока вас не было: +'+fmt(g)+' 🪙');
+try{save()}catch(e){}
+}
+window.addEventListener('pagehide',function(){try{save()}catch(e){}});
 </script>
 </body>
 </html>
